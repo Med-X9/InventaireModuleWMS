@@ -330,74 +330,15 @@ class CountingRepository(ICountingRepository):
             Liste de dictionnaires contenant les quantités agrégées.
         """
         import logging
+        from ..models import Assigment, ComptageSequence
+
         logger = logging.getLogger(__name__)
-        
-        # Log initial pour débogage
-        logger.debug(f"🔍 Récupération des résultats pour inventory_id={inventory_id}, warehouse_id={warehouse_id}")
-        
-        # Vérifier d'abord combien de CountingDetail existent pour cet inventaire
-        all_counting_details = CountingDetail.objects.filter(
-            counting__inventory_id=inventory_id
-        )
-        logger.debug(f"📊 Nombre total de CountingDetail pour inventory_id={inventory_id}: {all_counting_details.count()}")
-        
-        queryset = CountingDetail.objects.filter(
-            counting__inventory_id=inventory_id
-        )
 
+        queryset = CountingDetail.objects.filter(counting__inventory_id=inventory_id)
         if warehouse_id is not None:
-            # Vérifier combien de CountingDetail existent avant le filtre warehouse
-            before_warehouse_filter = queryset.count()
-            logger.debug(f"📊 Nombre de CountingDetail avant filtre warehouse: {before_warehouse_filter}")
-            
             queryset = queryset.filter(job__warehouse_id=warehouse_id)
-            
-            # Vérifier combien de CountingDetail existent après le filtre warehouse
-            after_warehouse_filter = queryset.count()
-            logger.debug(f"📊 Nombre de CountingDetail après filtre warehouse_id={warehouse_id}: {after_warehouse_filter}")
-            
-            # Si aucun résultat, vérifier les jobs pour cet entrepôt
-            if after_warehouse_filter == 0:
-                from ..models import Job
-                jobs_count = Job.objects.filter(
-                    inventory_id=inventory_id,
-                    warehouse_id=warehouse_id
-                ).count()
-                logger.warning(f"⚠️ Aucun CountingDetail trouvé. Nombre de jobs pour inventory_id={inventory_id}, warehouse_id={warehouse_id}: {jobs_count}")
-                
-                # Vérifier les countings pour cet inventaire
-                from ..models import Counting
-                countings = Counting.objects.filter(inventory_id=inventory_id)
-                logger.debug(f"📊 Nombre de Counting pour inventory_id={inventory_id}: {countings.count()}")
-                for counting in countings:
-                    logger.debug(f"   - Counting id={counting.id}, order={counting.order}, count_mode={counting.count_mode}")
 
-        # Sous-requêtes pour récupérer les infos d'EcartComptage (final_result, id)
-        # Un EcartComptage est identifié par (product_id, location_id, inventory_id)
-        # via ComptageSequence qui lie CountingDetail à EcartComptage
-        from django.db.models import OuterRef, Subquery
-        from ..models import ComptageSequence
-        
-        # Récupérer directement le final_result de l'EcartComptage via ComptageSequence.
-        base_ecart_qs = ComptageSequence.objects.filter(
-            counting_detail__product_id=OuterRef('product_id'),
-            counting_detail__location_id=OuterRef('location_id'),
-            counting_detail__counting__inventory_id=OuterRef('counting__inventory_id')
-        ).order_by('-sequence_number').select_related('ecart_comptage')
-
-        final_result_subquery = base_ecart_qs.values('ecart_comptage__final_result')[:1]
-        ecart_id_subquery = base_ecart_qs.values('ecart_comptage_id')[:1]
-        resolved_subquery = base_ecart_qs.values('ecart_comptage__resolved')[:1]
-        manual_result_subquery = base_ecart_qs.values('ecart_comptage__manual_result')[:1]
-        
-        # Sous-requête pour récupérer le statut de l'assignment pour ce job et ce comptage
-        from ..models import Assigment
-        assignment_status_subquery = Assigment.objects.filter(
-            job_id=OuterRef('job_id'),
-            counting_id=OuterRef('counting_id')
-        ).values('status')[:1]
-        
-        annotated_queryset = queryset.annotate(
+        aggregated_queryset = queryset.annotate(
             warehouse_id_alias=F('job__warehouse_id'),
             warehouse_reference_alias=F('job__warehouse__reference'),
             warehouse_name_alias=F('job__warehouse__warehouse_name'),
@@ -411,14 +352,7 @@ class CountingRepository(ICountingRepository):
             product_family_name_alias=F('product__Product_Family__family_name'),
             job_reference_alias=F('job__reference'),
             job_status_alias=F('job__status'),
-            assignment_status_alias=Subquery(assignment_status_subquery),
-            final_result_alias=Subquery(final_result_subquery),
-            ecart_id_alias=Subquery(ecart_id_subquery),
-            resolved_alias=Subquery(resolved_subquery),
-            manual_result_alias=Subquery(manual_result_subquery),
-        )
-
-        aggregated_queryset = annotated_queryset.values(
+        ).values(
             'warehouse_id_alias',
             'warehouse_reference_alias',
             'warehouse_name_alias',
@@ -426,6 +360,7 @@ class CountingRepository(ICountingRepository):
             'location_reference_alias',
             'location_code_alias',
             'counting_order_alias',
+            'counting_id',
             'product_id',
             'product_reference_alias',
             'product_barcode_alias',
@@ -435,20 +370,8 @@ class CountingRepository(ICountingRepository):
             'job_id',
             'job_reference_alias',
             'job_status_alias',
-            'assignment_status_alias',
-            'ecart_id_alias',
-            'resolved_alias',
-            'manual_result_alias',
         ).annotate(
             total_quantity=Sum('quantity_inventoried'),
-            # Prendre le final_result (sera le même pour tous les CountingDetail d'une même combinaison)
-            final_result_agg=Max('final_result_alias'),
-            # Prendre le resolved (sera le même pour tous les CountingDetail d'une même combinaison)
-            # Cast en entier car PostgreSQL ne supporte pas MAX() sur les booléens
-            resolved_agg=Max(Cast('resolved_alias', IntegerField())),
-            # Prendre le manual_result (sera le même pour tous les CountingDetail d'une même combinaison)
-            # Cast en entier car PostgreSQL ne supporte pas MAX() sur les booléens
-            manual_result_agg=Max(Cast('manual_result_alias', IntegerField()))
         ).order_by(
             'warehouse_id_alias',
             'job_id',
@@ -458,8 +381,54 @@ class CountingRepository(ICountingRepository):
         )
 
         result_list = list(aggregated_queryset)
-        logger.debug(f"✅ Nombre de résultats agrégés retournés: {len(result_list)}")
-        
+        if not result_list:
+            logger.warning(
+                "Aucun CountingDetail pour inventory_id=%s, warehouse_id=%s", inventory_id, warehouse_id
+            )
+            return result_list
+
+        # Statut de l'assignment par (job, comptage) : une requête
+        assignment_status: Dict[tuple, Any] = {}
+        for row in Assigment.objects.filter(
+            job_id__in={r['job_id'] for r in result_list}
+        ).order_by('id').values('job_id', 'counting_id', 'status'):
+            assignment_status.setdefault((row['job_id'], row['counting_id']), row['status'])
+
+        # Écart par (article, emplacement) de l'inventaire : celui de la séquence de plus grand
+        # numéro (même règle que l'ancienne sous-requête corrélée), en une requête
+        ecart_by_key: Dict[tuple, Dict[str, Any]] = {}
+        for row in (
+            ComptageSequence.objects.filter(
+                counting_detail__counting__inventory_id=inventory_id,
+                counting_detail__product_id__isnull=False,
+                counting_detail__location_id__in={r['location_id'] for r in result_list},
+            )
+            .order_by('sequence_number', 'id')
+            .values(
+                'counting_detail__product_id',
+                'counting_detail__location_id',
+                'ecart_comptage_id',
+                'ecart_comptage__final_result',
+                'ecart_comptage__resolved',
+                'ecart_comptage__manual_result',
+            )
+        ):
+            # Tri croissant : la dernière vue est celle de plus grand numéro de séquence
+            ecart_by_key[(row['counting_detail__product_id'], row['counting_detail__location_id'])] = row
+
+        for row in result_list:
+            row['assignment_status_alias'] = assignment_status.get((row['job_id'], row['counting_id']))
+            ecart = ecart_by_key.get((row['product_id'], row['location_id'])) if row['product_id'] else None
+            row['ecart_id_alias'] = ecart['ecart_comptage_id'] if ecart else None
+            row['final_result_agg'] = ecart['ecart_comptage__final_result'] if ecart else None
+            resolved = ecart['ecart_comptage__resolved'] if ecart else None
+            manual = ecart['ecart_comptage__manual_result'] if ecart else None
+            row['resolved_alias'] = resolved
+            row['manual_result_alias'] = manual
+            row['resolved_agg'] = None if resolved is None else int(resolved)
+            row['manual_result_agg'] = None if manual is None else int(manual)
+            row.pop('counting_id', None)
+
         # Écart par emplacement (MAGASIN 3 comptages) : l'écart et le résultat final sont portés
         # par l'emplacement. Deux types de lignes :
         #   - EMPLACEMENT : totaux de chaque comptage, écarts, résultat final (modifiable)
@@ -475,6 +444,14 @@ class CountingRepository(ICountingRepository):
             for row in result_list:
                 rows_by_location.setdefault(row['location_id'], []).append(row)
 
+            totals_by_ecart: Dict[int, Dict[int, int]] = {}
+            for seq in ComptageSequence.objects.filter(
+                ecart_comptage_id__in={info['ecart'].id for info in location_results.values()}
+            ).select_related('counting_detail__counting').order_by('sequence_number'):
+                totals_by_ecart.setdefault(seq.ecart_comptage_id, {})[
+                    seq.counting_detail.counting.order
+                ] = seq.quantity
+
             enriched: List[Dict[str, Any]] = []
             for location_id, rows in rows_by_location.items():
                 info = location_results.get(location_id)
@@ -485,11 +462,7 @@ class CountingRepository(ICountingRepository):
                 template = rows[0]
 
                 # Totaux par comptage (une séquence par comptage et par emplacement)
-                totals = {
-                    seq.counting_detail.counting.order: seq.quantity
-                    for seq in ComptageSequence.objects.filter(ecart_comptage=ecart)
-                    .select_related('counting_detail__counting')
-                }
+                totals = totals_by_ecart.get(ecart.id, {})
                 location_rows = {
                     r['counting_order_alias']: r for r in rows if r['product_id'] is None
                 }
