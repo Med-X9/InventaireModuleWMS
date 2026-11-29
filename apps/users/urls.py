@@ -6,6 +6,7 @@ from rest_framework_simplejwt.views import (
     TokenBlacklistView
 )
 from .views import MobileUserListView
+from .token_serializers import RoleTokenObtainPairView
 from .views.csrf_views import CSRFTokenView, csrf_token_simple
 from .views.user_import_export_views import UserExportView, UserImportView
 
@@ -13,7 +14,7 @@ from .views.user_import_export_views import UserExportView, UserImportView
 app_name = 'users'
 
 urlpatterns = [
-    path('login/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('login/', RoleTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('login/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('logout/', TokenBlacklistView.as_view(), name='auth_logout'),
     path('verify/', TokenVerifyView.as_view(), name='token_verify'),

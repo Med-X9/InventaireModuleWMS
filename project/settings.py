@@ -65,6 +65,7 @@ MIDDLEWARE = [
     'project.middleware.security_headers.SecurityHeadersMiddleware',  # Headers de sécurité
     'project.middleware.ActionLoggingMiddleware',
     'apps.masterdata.middleware.CreateTeamsButtonMiddleware',  # Middleware pour le bouton "Créer des équipes"
+    'apps.users.middleware.WebRoleAccessMiddleware',  # Droits web par rôle (admin, superviseur, direction, operateur)
     # 'apps.inventory.middleware.CreatePersonnesButtonMiddleware',  # Désactivé - utiliser l'action admin à la place
 ]
 
