@@ -81,6 +81,12 @@ urlpatterns = [
         views.JobsWithBothCountingsTerminatedView.as_view(),
         name="mobile_jobs_both_countings_terminated",
     ),
+    # N-ième comptage : CountingDetail du 1er et du 2e comptage en écart, par job de la session
+    path(
+        "inventory/<int:inventory_id>/previous-countings-ecarts/",
+        views.PreviousCountingEcartsView.as_view(),
+        name="mobile_previous_countings_ecarts",
+    ),
     # Gestion des CountingDetail et NumeroSerie
     path(
         "job/<int:job_id>/counting-detail/",
