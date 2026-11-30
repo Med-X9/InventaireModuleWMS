@@ -262,6 +262,25 @@ class StockRepository:
             logger.error(f"Erreur lors du calcul du résumé des stocks pour l'inventaire {inventory_id}: {str(e)}")
             raise StockValidationError(f"Erreur lors du calcul du résumé des stocks: {str(e)}")
     
+    def get_import_summary(self, inventory_id: int, warehouse_id: int) -> Dict[str, Any]:
+        """
+        Stock théorique importé pour un inventaire + magasin, en une requête :
+        nombre de lignes et date de la dernière ligne créée (dernier import).
+        """
+        from django.db.models import Count, Max
+        return self.model.objects.filter(
+            inventory_id=inventory_id, warehouse_id=warehouse_id
+        ).aggregate(total=Count('id'), last_created_at=Max('created_at'))
+
+    def count_by_warehouse(self, inventory_id: int) -> Dict[int, int]:
+        """Nombre de lignes de stock théorique par magasin pour un inventaire (une requête)."""
+        from django.db.models import Count
+        rows = (
+            self.model.objects.filter(inventory_id=inventory_id)
+            .values('warehouse_id').annotate(total=Count('id'))
+        )
+        return {row['warehouse_id']: row['total'] for row in rows}
+
     def check_stock_exists(self, inventory_id: int, product_id: int, location_id: int) -> bool:
         """
         Vérifie si un stock existe déjà pour un inventaire, produit et emplacement donnés.

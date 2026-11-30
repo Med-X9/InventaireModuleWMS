@@ -46,6 +46,34 @@ class StockService(IStockService):
             "quantity_required": False,
         }
     
+    def get_latest_import(self, inventory_id: int, warehouse_id: int) -> Optional[Dict[str, Any]]:
+        """
+        Dernier import du stock théorique pour un inventaire + magasin.
+
+        L'import est synchrone (pas de tâche suivie) : le dernier import est déduit des
+        stocks présents. None si aucun stock n'a été importé.
+        Format aligné sur le suivi de tâche du front (import_task_id = 0 : rien à suivre).
+        """
+        summary = self.repository.get_import_summary(inventory_id, warehouse_id)
+        total = summary.get('total') or 0
+        if not total:
+            return None
+        last = summary.get('last_created_at')
+        return {
+            'import_task_id': 0,
+            'status': 'COMPLETED',
+            'inventory_id': inventory_id,
+            'warehouse_id': warehouse_id,
+            'total_rows': total,
+            'processed_rows': total,
+            'validated_rows': total,
+            'imported_count': total,
+            'error_count': 0,
+            'error_message': None,
+            'errors': [],
+            'created_at': last.isoformat() if last else None,
+        }
+
     def import_stocks_from_excel(self, inventory_id: int, warehouse_id: int, excel_file) -> Dict[str, Any]:
         """
         Importe des stocks depuis un fichier Excel avec validation.

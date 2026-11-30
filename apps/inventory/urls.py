@@ -18,6 +18,7 @@ from .views.inventory_views import (
     InventoryResultExportExcelView,
     InventoryImportView,
     StockImportView,
+    StockImportLatestView,
     InventoryOrderingTestView,
     InventoryBasicInfoView,
     InventoryAccountView,
@@ -421,6 +422,11 @@ urlpatterns = [
     # ========================================
 
     path('inventory/<int:inventory_id>/warehouses/<int:warehouse_id>/stocks/import/', StockImportView.as_view(), name='stock-import'),
+    path(
+        'inventory/<int:inventory_id>/warehouses/<int:warehouse_id>/stocks/import/latest/',
+        StockImportLatestView.as_view(),
+        name='stock-import-latest',
+    ),
     path(
         'inventory/<int:inventory_id>/warehouses/<int:warehouse_id>/stock-gaps/',
         StockGapListView.as_view(),

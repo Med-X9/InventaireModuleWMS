@@ -7,6 +7,7 @@ from .inventory_views import (
     InventoryCancelView,
     InventoryImportView,
     StockImportView,
+    StockImportLatestView,
     InventoryImportView
 )
 from .warehouse_views import InventoryWarehousesView, AccountWarehousesView
@@ -23,6 +24,7 @@ __all__ = [
     'InventoryCancelView',
     'InventoryImportView',
     'StockImportView',
+    'StockImportLatestView',
     'InventoryWarehousesView',
     'AccountWarehousesView',
     'JobCreateAPIView',

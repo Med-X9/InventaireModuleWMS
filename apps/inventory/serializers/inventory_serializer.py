@@ -349,7 +349,9 @@ class InventoryDetailModeFieldsSerializer(serializers.ModelSerializer):
         return setting.account.reference if setting and hasattr(setting.account, 'reference') else None
     
     def get_magasins(self, obj):
+        from apps.inventory.repositories.stock_repository import StockRepository
         settings = get_inventory_settings(obj)
+        stock_lines = StockRepository().count_by_warehouse(obj.id)
         magasins = []
         for setting in settings:
             magasins.append({
@@ -373,6 +375,9 @@ class InventoryDetailModeFieldsSerializer(serializers.ModelSerializer):
                     if setting.status_date_cloture
                     else None
                 ),
+                # État de stock (stock théorique) importé pour ce magasin
+                'stock_imported': stock_lines.get(setting.warehouse.id, 0) > 0,
+                'stock_lines': stock_lines.get(setting.warehouse.id, 0),
             })
         return magasins
     

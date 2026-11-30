@@ -1972,6 +1972,30 @@ class InventoryCloseView(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
+class StockImportLatestView(APIView):
+    """
+    GET /web/api/inventory/<inventory_id>/warehouses/<warehouse_id>/stocks/import/latest/
+
+    Dernier import du stock théorique (inventaire + magasin). `data` = null si aucun import.
+    """
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from ..services.stock_service import StockService
+        self.stock_service = StockService()
+
+    def get(self, request, inventory_id, warehouse_id, *args, **kwargs):
+        try:
+            data = self.stock_service.get_latest_import(inventory_id, warehouse_id)
+            message = 'Dernier import du stock théorique' if data else 'Aucun import du stock théorique'
+            return success_response(data=data, message=message)
+        except Exception as e:
+            logger.error(f"Erreur lors de la lecture du dernier import de stocks: {str(e)}", exc_info=True)
+            return error_response(
+                message="Une erreur inattendue s'est produite",
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
 class StockImportView(APIView):
     """
     Vue pour importer des stocks via API.
