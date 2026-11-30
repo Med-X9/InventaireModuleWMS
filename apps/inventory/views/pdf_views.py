@@ -55,7 +55,10 @@ def _parse_job_ids_from_request_data(data):
     return [int(job_ids)]
 
 
-_EXPORTABLE_ASSIGNMENT_STATUSES = {"PRET", "TRANSFERT", "ENTAME", "TERMINE"}
+# Tous les statuts d'assignment : la page « Transfert des comptages » exporte tout sauf TERMINE
+_EXPORTABLE_ASSIGNMENT_STATUSES = {
+    "EN ATTENTE", "AFFECTE", "PRET", "TRANSFERT", "ENTAME", "BLOQUE", "DEBLOQUE", "TERMINE",
+}
 
 
 def _as_list(value):

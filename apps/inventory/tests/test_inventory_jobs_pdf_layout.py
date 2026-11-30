@@ -138,3 +138,17 @@ class CountingOrdersFilterTests(GeneralCountingFixture):
         self.assertIsNone(_parse_counting_orders({}))
         with self.assertRaises(ValueError):
             _parse_counting_orders({'counting_orders': [0]})
+
+
+class ExportableStatusesTests(SimpleTestCase):
+
+    def test_statuts_non_termines_acceptes(self):
+        from apps.inventory.views.pdf_views import _parse_pdf_export_options
+        statuses = ['EN ATTENTE', 'AFFECTE', 'PRET', 'TRANSFERT', 'ENTAME', 'BLOQUE', 'DEBLOQUE']
+        _, parsed, _ = _parse_pdf_export_options({'assignment_statuses': statuses})
+        self.assertEqual(parsed, statuses)
+
+    def test_statut_inconnu_refuse(self):
+        from apps.inventory.views.pdf_views import _parse_pdf_export_options
+        with self.assertRaises(ValueError):
+            _parse_pdf_export_options({'assignment_statuses': ['INCONNU']})
