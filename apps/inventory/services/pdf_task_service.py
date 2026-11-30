@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import threading
 from pathlib import PurePosixPath
+from datetime import timedelta
 from typing import Any, Callable, List, Optional
 
 from django.core.files.base import ContentFile
@@ -28,6 +29,14 @@ from apps.inventory.services.assignment_service import AssignmentService
 from apps.inventory.services.job_service import JobService
 
 logger = logging.getLogger(__name__)
+
+# Une tâche PENDING / RUNNING sans mise à jour depuis ce délai est considérée perdue :
+# le thread de génération meurt si le worker gunicorn redémarre (déploiement, --timeout).
+STALE_TASK_TIMEOUT = timedelta(minutes=10)
+STALE_TASK_MESSAGE = (
+    "La génération du PDF a été interrompue côté serveur (redémarrage ou délai dépassé). "
+    "Relancez l'export."
+)
 
 
 # ---------------------------------------------------------------------------
@@ -84,11 +93,29 @@ class PdfTaskService:
         self.job_service = JobService()
 
     def get_pdf_task_by_id(self, task_id: int) -> Optional[PdfTask]:
-        """Récupère une tâche PDF par ID."""
+        """Récupère une tâche PDF par ID (une tâche perdue est passée en ERROR)."""
         try:
-            return PdfTask.objects.get(id=task_id)
+            task = PdfTask.objects.get(id=task_id)
         except PdfTask.DoesNotExist:
             return None
+        return self.expire_if_stale(task)
+
+    @staticmethod
+    def expire_if_stale(task: PdfTask, now=None) -> PdfTask:
+        """
+        Passe en ERROR une tâche PENDING / RUNNING bloquée depuis STALE_TASK_TIMEOUT,
+        pour que le front arrête d'attendre et affiche un message clair.
+        """
+        if task.status not in (PdfTask.STATUS_PENDING, PdfTask.STATUS_RUNNING):
+            return task
+        now = now or timezone.now()
+        last_update = task.updated_at or task.created_at
+        if last_update and now - last_update > STALE_TASK_TIMEOUT:
+            task.status = PdfTask.STATUS_ERROR
+            task.error_message = STALE_TASK_MESSAGE
+            task.save(update_fields=["status", "error_message", "updated_at"])
+            logger.warning("Tâche PDF %s bloquée depuis %s : passée en ERROR", task.id, last_update)
+        return task
 
     def get_job_assignment_pdf_tasks(self):
         """Liste des tâches PDF job/assignment, les plus récentes en premier."""

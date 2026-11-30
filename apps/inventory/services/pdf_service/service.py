@@ -255,6 +255,9 @@ class PDFService(PDFServiceInterface):
                         job, counting, user, inventory, warehouse_info, account_info
                     )
                     if job_pages:
+                        # Une feuille par assignment : jamais deux assignments sur la même page
+                        if story:
+                            story.append(PageBreak())
                         story.extend(job_pages)
                         logger.info(f"Job {job.reference} (ordre {counting.order}): {len(job_pages)} éléments ajoutés au PDF")
                     else:
@@ -1280,7 +1283,7 @@ class PDFService(PDFServiceInterface):
         for page_num in range(1, total_pages + 1):
             start = (page_num - 1) * lines_per_page
             end = start + lines_per_page
-            page_rows = all_table_rows[start:end]
+            page_rows = self._pad_rows_to_page(all_table_rows[start:end], lines_per_page)
 
             # Saut de page avant les pages 2, 3, ...
             if page_num > 1:
@@ -1384,6 +1387,17 @@ class PDFService(PDFServiceInterface):
         
         return rows
     
+    def _pad_rows_to_page(self, page_rows, lines_per_page=40):
+        """
+        Complète une page avec des lignes vides jusqu'à `lines_per_page` (40) :
+        chaque feuille de comptage a toujours le même nombre de lignes à remplir.
+        """
+        missing = lines_per_page - len(page_rows)
+        if missing <= 0:
+            return list(page_rows)
+        has_dlc = any('dlc' in row for row in page_rows)
+        return list(page_rows) + self._create_empty_rows_for_inventory_jobs(missing, None, has_dlc)
+
     def _create_empty_rows_for_inventory_jobs(self, num_rows, counting, has_dlc):
         """
         Crée des lignes vides pour compléter le tableau jusqu'à 40 lignes
@@ -2679,7 +2693,7 @@ class PDFService(PDFServiceInterface):
         for page_num in range(1, total_pages + 1):
             start = (page_num - 1) * lines_per_page
             end = start + lines_per_page
-            page_rows = all_table_rows[start:end]
+            page_rows = self._pad_rows_to_page(all_table_rows[start:end], lines_per_page)
             
             # Saut de page avant les pages 2, 3, ...
             if page_num > 1:
