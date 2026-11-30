@@ -32,6 +32,7 @@ class InventoryJobsPdfUseCase(PDFUseCaseInterface):
         assignment_statuses: Optional[List[str]] = None,
         job_statuses: Optional[List[str]] = None,
         counting_order: Optional[int] = None,
+        counting_orders: Optional[List[int]] = None,
     ) -> Dict[str, Any]:
         """
         Execute la generation du PDF des jobs d'inventaire
@@ -61,6 +62,7 @@ class InventoryJobsPdfUseCase(PDFUseCaseInterface):
                 assignment_statuses=assignment_statuses,
                 job_statuses=job_statuses,
                 counting_order=counting_order,
+                counting_orders=counting_orders,
             )
             
             # Retourner le resultat

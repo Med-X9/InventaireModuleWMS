@@ -95,6 +95,20 @@ def _parse_pdf_export_options(data):
     return counting_order, assignment_statuses, job_statuses
 
 
+def _parse_counting_orders(data):
+    """
+    `counting_orders` : liste d'ordres de comptage (ex. [1, 2] pour l'export des 1er et 2e
+    comptages transférés). None si absent. ValueError si une valeur est invalide.
+    """
+    raw = _as_list(data.get("counting_orders", None))
+    if raw is None:
+        return None
+    orders = sorted({int(x) for x in raw if x not in (None, "")})
+    if not orders or any(o < 1 for o in orders):
+        raise ValueError("counting_orders doit être une liste d'entiers >= 1")
+    return orders
+
+
 class InventoryJobsPdfView(APIView):
     """Vue pour generer le PDF des jobs d'inventaire"""
 
@@ -286,7 +300,8 @@ class InventoryJobsPdfAsyncStartView(APIView):
         #   job_statuses       : [] = ne pas filtrer le statut du job (utile pour TERMINE)
         try:
             counting_order, assignment_statuses, job_statuses = _parse_pdf_export_options(request.data)
-        except ValueError as e:
+            counting_orders = _parse_counting_orders(request.data)
+        except (ValueError, TypeError) as e:
             return Response(
                 {"success": False, "message": str(e)},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -296,6 +311,7 @@ class InventoryJobsPdfAsyncStartView(APIView):
             inventory_id=int(inventory_id),
             job_ids=job_ids,
             counting_order=counting_order,
+            counting_orders=counting_orders,
             assignment_statuses=assignment_statuses,
             job_statuses=job_statuses,
         )

@@ -7,6 +7,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import cm
+from apps.inventory.services.pdf_service.row_strategies import InventoryJobsRowsDispatcher
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, PageBreak, KeepTogether, Image
 from django.conf import settings
 import os
@@ -96,6 +97,7 @@ class PDFService(PDFServiceInterface):
         assignment_statuses: Optional[List[str]] = None,
         job_statuses: Optional[List[str]] = None,
         counting_order: Optional[int] = None,
+        counting_orders: Optional[List[int]] = None,
     ) -> BytesIO:
         """
         Genere un PDF des jobs d'un inventaire
@@ -154,6 +156,7 @@ class PDFService(PDFServiceInterface):
                 assignment_statuses=assignment_statuses,
                 job_statuses=job_statuses,
                 counting_order=counting_order,
+                counting_orders=counting_orders,
             )
         except PDFRepositoryError:
             raise
@@ -194,6 +197,8 @@ class PDFService(PDFServiceInterface):
         # Calculer la pagination avant de construire le contenu
         page_info_map = {}
         page_counter = 0
+        # Lignes de chaque assignment (fiche vierge ou quantités saisies), calculées une fois
+        rows_by_assignment = {}
         
         for job, job_assignments in assignments_by_job.items():
             # Récupérer les emplacements via JobDetail
@@ -209,7 +214,8 @@ class PDFService(PDFServiceInterface):
                 job_details = [jd for jd in all_job_details if jd.counting_id is None or jd.counting_id == counting.id]
                 
                 if job_details:
-                    all_table_rows = self._prepare_inventory_jobs_table_rows(job_details, counting, job)
+                    all_table_rows = self._rows_for_assignment(assignment, job, counting, job_details)
+                    rows_by_assignment[assignment.id] = all_table_rows
                     if all_table_rows:
                         lines_per_page = 40  # Meme design que job-assignment-pdf
                         total_pages = max(1, (len(all_table_rows) + lines_per_page - 1) // lines_per_page)
@@ -252,7 +258,8 @@ class PDFService(PDFServiceInterface):
                 if job_details:
                     # Construire les pages pour ce job avec la logique spécifique à l'inventaire
                     job_pages = self._build_inventory_jobs_pages(
-                        job, counting, user, inventory, warehouse_info, account_info
+                        job, counting, user, inventory, warehouse_info, account_info,
+                        rows=rows_by_assignment.get(assignment.id),
                     )
                     if job_pages:
                         # Une feuille par assignment : jamais deux assignments sur la même page
@@ -1252,7 +1259,12 @@ class PDFService(PDFServiceInterface):
         
         canvas_obj.restoreState()
     
-    def _build_inventory_jobs_pages(self, job, counting, user, inventory, warehouse_info, account_info):
+    def _rows_for_assignment(self, assignment, job, counting, job_details):
+        """Lignes de la fiche selon l'état de l'assignment (fiche vierge / quantités saisies)."""
+        strategy = InventoryJobsRowsDispatcher().get_strategy(assignment)
+        return strategy.build_rows(self, job, counting, job_details)
+
+    def _build_inventory_jobs_pages(self, job, counting, user, inventory, warehouse_info, account_info, rows=None):
         """
         Construit les pages pour un job dans le contexte d'un inventaire
         Utilise le meme design que job-assignment-pdf (40 lignes, une seule page)
@@ -1270,8 +1282,8 @@ class PDFService(PDFServiceInterface):
         if not job_details:
             return elements
         
-        # Construire toutes les lignes du tableau d'abord
-        all_table_rows = self._prepare_inventory_jobs_table_rows(job_details, counting, job)
+        # Lignes fournies par la stratégie (sinon fiche vierge, comportement historique)
+        all_table_rows = rows if rows is not None else self._prepare_inventory_jobs_table_rows(job_details, counting, job)
         
         if not all_table_rows:
             return elements

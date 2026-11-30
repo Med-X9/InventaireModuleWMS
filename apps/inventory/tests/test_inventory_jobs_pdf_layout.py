@@ -79,3 +79,62 @@ class StalePdfTaskTests(TestCase):
     def test_success_jamais_expiree(self):
         task = self._task(PdfTask.STATUS_SUCCESS, 120)
         self.assertEqual(PdfTaskService().get_pdf_task_by_id(task.id).status, PdfTask.STATUS_SUCCESS)
+
+
+@patch('apps.inventory.services.pdf_task_service.enqueue_job_assignment_pdf_task',
+       side_effect=Exception('pdf désactivé en test'))
+class CountedSheetRowsTests(GeneralCountingFixture):
+    """Assignment TERMINE : la fiche affiche les quantités saisies (même avec un état de stock)."""
+
+    def _stock(self, product):
+        from apps.masterdata.models import Stock
+        Stock.objects.create(reference=f'STK-{product.id}', inventory=self.inventory, warehouse=self.warehouse,
+                             location=self.location, product=product, quantity_available=None)
+
+    def _rows(self, order):
+        from apps.inventory.models import JobDetail
+        asg = self.assignments[order]
+        asg.refresh_from_db()
+        details = list(JobDetail.objects.filter(job=self.job, counting=self.countings[order])
+                       .select_related('location'))
+        return PDFService()._rows_for_assignment(asg, self.job, self.countings[order], details)
+
+    def test_termine_quantites_saisies_et_stock_non_compte_a_zero(self, _pdf):
+        from apps.masterdata.models import Product
+        c = Product.objects.create(reference='PRD-C', Internal_Product_Code='CCC', Stock_Unit='U',
+                                   Product_Family=self.a.Product_Family)
+        self._stock(self.a)
+        self._stock(c)  # dans l'état de stock, jamais compté
+        self._run(1, [(self.a, 7), (self.b, 5)])
+        rows = {r['internal_product_code']: r['quantite_physique'] for r in self._rows(1)}
+        self.assertEqual(rows[self.a.Internal_Product_Code], 7)
+        self.assertEqual(rows[self.b.Internal_Product_Code], 5)  # compté hors état de stock
+        self.assertEqual(rows['CCC'], 0)
+
+    def test_transfert_reste_fiche_vierge(self, _pdf):
+        self._stock(self.a)
+        self._start(1)
+        rows = self._rows(1)
+        self.assertTrue(rows)
+        self.assertTrue(all(r['quantite_physique'] == '' for r in rows))
+
+
+class CountingOrdersFilterTests(GeneralCountingFixture):
+
+    def test_repository_filtre_plusieurs_ordres(self):
+        from apps.inventory.repositories.pdf_repository import PDFRepository
+        for order in (1, 2, 3):
+            self._start(order)
+        from apps.inventory.models import Assigment
+        Assigment.objects.filter(job=self.job).update(status='TRANSFERT')
+        self.job.status = 'TRANSFERT'
+        self.job.save(update_fields=['status'])
+        assignments = PDFRepository().get_assignments_by_inventory(self.inventory, counting_orders=[1, 2])
+        self.assertEqual(sorted(a.counting.order for a in assignments), [1, 2])
+
+    def test_parse_counting_orders(self):
+        from apps.inventory.views.pdf_views import _parse_counting_orders
+        self.assertEqual(_parse_counting_orders({'counting_orders': [2, 1, 2]}), [1, 2])
+        self.assertIsNone(_parse_counting_orders({}))
+        with self.assertRaises(ValueError):
+            _parse_counting_orders({'counting_orders': [0]})

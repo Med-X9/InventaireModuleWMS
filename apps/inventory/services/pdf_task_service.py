@@ -179,6 +179,7 @@ class PdfTaskService:
         job_statuses: Optional[List[str]] = None,
         assignment_ids_to_mark: Optional[List[int]] = None,
         counting_order: Optional[int] = None,
+        counting_orders: Optional[List[int]] = None,
     ) -> PdfTask:
         """Crée et lance une tâche PDF jobs d'inventaire."""
         task = PdfTask.objects.create(
@@ -190,6 +191,7 @@ class PdfTaskService:
                 "job_statuses": job_statuses,
                 "assignment_ids_to_mark": assignment_ids_to_mark,
                 "counting_order": counting_order,
+                "counting_orders": counting_orders,
             },
             status=PdfTask.STATUS_PENDING,
         )
@@ -234,6 +236,8 @@ class PdfTaskService:
 
             counting_order = task.params.get("counting_order", None)
             counting_order = int(counting_order) if counting_order else None
+            counting_orders = task.params.get("counting_orders", None)
+            counting_orders = [int(x) for x in counting_orders] if counting_orders else None
 
             use_case = InventoryJobsPdfUseCase()
             result = use_case.execute(
@@ -243,6 +247,7 @@ class PdfTaskService:
                 assignment_statuses=assignment_statuses,
                 job_statuses=job_statuses,
                 counting_order=counting_order,
+                counting_orders=counting_orders,
             )
             pdf_buffer = result["pdf_buffer"]
             pdf_content = pdf_buffer.getvalue()

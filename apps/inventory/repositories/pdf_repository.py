@@ -132,6 +132,7 @@ class PDFRepository(PDFRepositoryInterface):
         assignment_statuses: Optional[List[str]] = None,
         job_statuses: Optional[List[str]] = None,
         counting_order: Optional[int] = None,
+        counting_orders: Optional[List[int]] = None,
     ) -> List[Assigment]:
         """
         Récupère tous les assignments d'un inventaire avec counting.order et session
@@ -171,6 +172,9 @@ class PDFRepository(PDFRepositoryInterface):
             # Transfert du Ne comptage : uniquement les assignments de cet ordre
             if counting_order:
                 queryset = queryset.filter(counting__order=counting_order)
+            # Plusieurs ordres (ex. [1, 2] : 1er et 2e comptages transférés)
+            if counting_orders:
+                queryset = queryset.filter(counting__order__in=counting_orders)
             
             assignments = list(
                 queryset.select_related(
