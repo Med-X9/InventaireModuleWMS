@@ -1,6 +1,6 @@
 """
 GET .../warehouses/<wid>/stocks/import/latest/ : dernier import du stock théorique.
-Import synchrone -> déduit des stocks présents ; data = null si aucun stock.
+Import synchrone -> déduit des stocks présents ; pas de `data` si aucun stock (front : null).
 """
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -21,13 +21,14 @@ class StockImportLatestTests(GeneralCountingFixture):
             'inventory_id': self.inventory.id, 'warehouse_id': warehouse_id or self.warehouse.id})
 
     def _stock(self, product, warehouse=None):
-        Stock.objects.create(inventory=self.inventory, warehouse=warehouse or self.warehouse,
+        Stock.objects.create(reference=f'STK-{Stock.objects.count() + 1}',
+                             inventory=self.inventory, warehouse=warehouse or self.warehouse,
                              location=self.location, product=product, quantity_available=None)
 
     def test_aucun_import_200_data_null(self):
         response = self.api.get(self._url())
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertIsNone(response.json()['data'])
+        self.assertIsNone(response.json().get('data'))
 
     def test_import_existant_tache_completed(self):
         self._stock(self.a)
@@ -44,7 +45,7 @@ class StockImportLatestTests(GeneralCountingFixture):
         other = Warehouse.objects.create(
             reference='WH-O', warehouse_name='Autre', warehouse_type='MAGASIN', status='ACTIVE')
         self._stock(self.a, warehouse=other)
-        self.assertIsNone(self.api.get(self._url()).json()['data'])
+        self.assertIsNone(self.api.get(self._url()).json().get('data'))
         self.assertEqual(self.api.get(self._url(other.id)).json()['data']['total_rows'], 1)
 
     def test_count_by_warehouse_pour_detail_inventaire(self):
