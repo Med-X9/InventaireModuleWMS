@@ -116,7 +116,9 @@ class ManualCountingService:
     # ------------------------------------------------------------------ import
     def read_file(self, file_obj) -> Any:
         try:
-            workbook = load_workbook(file_obj, read_only=True, data_only=True)
+            # Pas de read_only : l'export du PDA n'écrit pas les dimensions de la feuille,
+            # et openpyxl en lecture seule ne lirait alors que la première colonne.
+            workbook = load_workbook(file_obj, data_only=True)
         except Exception:
             raise ManualCountingError("Fichier Excel illisible (.xlsx attendu).")
         sheet = workbook.worksheets[0]

@@ -1,7 +1,12 @@
 """
 Lecture des fichiers Excel exportés par l'application PDA (Strategy par format).
 
-Deux formats d'export existent selon la version de l'application :
+Trois formats d'export existent selon la version de l'application :
+
+- « comptage » (feuille « Comptage N » + feuille « Infos », fichier JOB-xxxx_CN_date.xlsx) :
+    Job, Comptage, Emplacement, Code-barres, Code interne, Désignation, Quantité, N° lot,
+    DLC, N° série, Date comptage, Synchronisé, Erreur de synchronisation, Référence ligne
+  -> emplacement par référence, article par code interne (ou code-barres).
 
 - « entries » (feuille « JOB-xxxx entries ») :
     #, Location, Article, Barcode, Quantity, Count date, Status
@@ -38,7 +43,7 @@ class ParsedRow:
     product_code: Optional[str] = None
     barcode: Optional[str] = None
     product_id: Optional[int] = None
-    dlc: Optional[str] = None
+    dlc: Any = None  # date Excel ou texte
     n_lot: Optional[str] = None
     job_reference: Optional[str] = None
     counting_order: Optional[int] = None
@@ -87,6 +92,35 @@ class EntriesFormatStrategy(PdaExportFormatStrategy):
         )
 
 
+class ComptageFormatStrategy(PdaExportFormatStrategy):
+    """Export actuel de l'application (feuille « Comptage N »)."""
+
+    def format_key(self):
+        return 'comptage'
+
+    def matches(self, headers):
+        return 'emplacement' in headers and 'quantité' in headers and 'code interne' in headers
+
+    def parse_row(self, row_number, values):
+        location = _clean(values.get('emplacement'))
+        quantity = values.get('quantité')
+        if location is None and _clean(quantity) is None:
+            return None
+        order = DonneesFormatStrategy._as_id(values.get('comptage'))
+        dlc = values.get('dlc')
+        return ParsedRow(
+            row_number=row_number,
+            quantity=quantity,
+            location_reference=location,
+            product_code=_clean(values.get('code interne')),
+            barcode=_clean(values.get('code-barres')),
+            dlc=dlc if not isinstance(dlc, str) else _clean(dlc),
+            n_lot=_clean(values.get('n° lot')),
+            job_reference=_clean(values.get('job')),
+            counting_order=order,
+        )
+
+
 class DonneesFormatStrategy(PdaExportFormatStrategy):
 
     def format_key(self):
@@ -130,7 +164,9 @@ class PdaExportFormatDispatcher:
     """Choisit la stratégie d'après les en-têtes de la première ligne."""
 
     def __init__(self):
-        self.strategies: List[PdaExportFormatStrategy] = [EntriesFormatStrategy(), DonneesFormatStrategy()]
+        self.strategies: List[PdaExportFormatStrategy] = [
+            ComptageFormatStrategy(), EntriesFormatStrategy(), DonneesFormatStrategy(),
+        ]
 
     def parse(self, header_row: List[Any], data_rows: List[List[Any]]) -> ParsedFile:
         headers = [_norm(h) for h in header_row]
@@ -138,6 +174,7 @@ class PdaExportFormatDispatcher:
         if strategy is None:
             raise ValueError(
                 "Format de fichier non reconnu. Colonnes attendues : "
+                "« Job, Comptage, Emplacement, Code interne, Quantité », "
                 "« Location, Article, Barcode, Quantity » ou "
                 "« Emplacement, Référence Produit, Quantité Inventoriée »."
             )

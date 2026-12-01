@@ -16,6 +16,10 @@ from apps.inventory.usecases.manual_counting_file_strategies import PdaExportFor
 from apps.mobile.tests.test_general_sync_nth_counting import GeneralCountingFixture
 
 ENTRIES_HEADERS = ['#', 'Location', 'Article', 'Barcode', 'Quantity', 'Count date', 'Status']
+# Export actuel de l'application (JOB-0002_C3_20261201_114501.xlsx, feuille « Comptage 3 »)
+COMPTAGE_HEADERS = ['Job', 'Comptage', 'Emplacement', 'Code-barres', 'Code interne', 'Désignation', 'Quantité',
+                    'N° lot', 'DLC', 'N° série', 'Date comptage', 'Synchronisé', 'Erreur de synchronisation',
+                    'Référence ligne']
 
 
 def xlsx(headers, rows, name='JOB-S_1_counting.xlsx'):
@@ -48,6 +52,18 @@ class FormatStrategyTests(SimpleTestCase):
         row = parsed.rows[0]
         self.assertEqual(parsed.format_key, 'donnees')
         self.assertEqual((row.location_id, row.product_id, row.counting_order, row.dlc), (12, 40, 2, None))
+
+    def test_format_comptage(self):
+        parsed = PdaExportFormatDispatcher().parse(COMPTAGE_HEADERS, [
+            ['JOB-0002', 3, 'LO001A007', '3600000000004', 'LOR-0014', 'Après-shampooing 14', 6, None, None,
+             None, '01/12/2026 11:42', 'Oui', None, 'REF_21750498_7'],
+            [None] * 14,
+        ])
+        self.assertEqual(parsed.format_key, 'comptage')
+        self.assertEqual(len(parsed.rows), 1)
+        row = parsed.rows[0]
+        self.assertEqual((row.job_reference, row.counting_order, row.location_reference, row.product_code,
+                          row.barcode, row.quantity), ('JOB-0002', 3, 'LO001A007', 'LOR-0014', '3600000000004', 6))
 
     def test_format_inconnu(self):
         with self.assertRaises(ValueError):
@@ -113,6 +129,22 @@ class ManualCountingApiTests(GeneralCountingFixture):
         self.assertEqual(response.status_code, 400)
         self.assertIn('partagé', response.json()['errors'][0])
 
+    def test_import_format_comptage_de_l_application(self, _pdf):
+        response = self._import([
+            [self.job.reference, 1, 'AAA001001', '', self.a.Internal_Product_Code, 'A', 4, None, None, None,
+             '01/12/2026 11:42', 'Oui', None, 'REF_1'],
+        ], headers=COMPTAGE_HEADERS)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['data']['format'], 'comptage')
+        self.assertEqual(CountingDetail.objects.get(job=self.job, counting=self.countings[1]).quantity_inventoried, 4)
+
+    def test_format_comptage_mauvais_job_refuse(self, _pdf):
+        response = self._import([
+            ['JOB-9999', 1, 'AAA001001', '', self.a.Internal_Product_Code, 'A', 4, None, None, None, '', 'Oui', None, ''],
+        ], headers=COMPTAGE_HEADERS)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('JOB-9999', response.json()['errors'][0])
+
     def test_marquer_puis_cloturer(self, _pdf):
         self._import([[1, 'AAA001001', self.a.Internal_Product_Code, '', 7, '', 'Sync']])
         ctx = self.api.get(self._url('manual-counting-assignment')).json()['data']
@@ -139,3 +171,19 @@ class ManualCountingApiTests(GeneralCountingFixture):
         job = response.json()['data'][0]
         self.assertEqual(job['job_reference'], self.job.reference)
         self.assertEqual(job['assignments'][0]['assignment_id'], self.asg.id)
+
+
+class RealPdaFileTests(SimpleTestCase):
+    """Fichier réel exporté par l'application (dimensions de feuille absentes)."""
+
+    def test_lecture_du_fichier_reel(self):
+        import os
+        from apps.inventory.services.manual_counting_service import ManualCountingService
+        path = os.path.join(os.path.dirname(__file__), 'fixtures', 'pda_export_comptage.xlsx')
+        with open(path, 'rb') as fh:
+            parsed = ManualCountingService().read_file(fh)
+        self.assertEqual(parsed.format_key, 'comptage')
+        self.assertEqual([(r.location_reference, r.product_code, r.quantity) for r in parsed.rows],
+                         [('LO001A007', 'LOR-0014', 6), ('LO001A012', 'LOR-0012', 2)])
+        self.assertEqual({r.job_reference for r in parsed.rows}, {'JOB-0002'})
+        self.assertEqual({r.counting_order for r in parsed.rows}, {3})
