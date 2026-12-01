@@ -78,6 +78,10 @@ from .views.assignment_views import (
 from .views.resource_assignment_views import AssignResourcesToJobsView, JobResourcesView, RemoveResourcesFromJobView
 from .views.counting_tracking_views import InventoryCountingTrackingView, JobDetailTrackingView
 from .views.counting_views import CountingLaunchView
+from .views.manual_counting_views import (
+    ManualCountingAssignmentView, ManualCountingCloseView, ManualCountingImportView,
+    ManualCountingJobsView, ManualCountingPersonnesView, ManualCountingTerminateLocationsView,
+)
 from .views.pdf_views import (
     InventoryJobsPdfView,
     JobAssignmentPdfView,
@@ -422,6 +426,13 @@ urlpatterns = [
     # ========================================
 
     path('inventory/<int:inventory_id>/warehouses/<int:warehouse_id>/stocks/import/', StockImportView.as_view(), name='stock-import'),
+    # Saisie manuelle d'un comptage (fichier Excel exporté par le PDA)
+    path('inventory/<int:inventory_id>/manual-counting/jobs/', ManualCountingJobsView.as_view(), name='manual-counting-jobs'),
+    path('inventory/<int:inventory_id>/manual-counting/assignments/<int:assignment_id>/', ManualCountingAssignmentView.as_view(), name='manual-counting-assignment'),
+    path('inventory/<int:inventory_id>/manual-counting/assignments/<int:assignment_id>/import/', ManualCountingImportView.as_view(), name='manual-counting-import'),
+    path('inventory/<int:inventory_id>/manual-counting/assignments/<int:assignment_id>/terminate-locations/', ManualCountingTerminateLocationsView.as_view(), name='manual-counting-terminate-locations'),
+    path('inventory/<int:inventory_id>/manual-counting/assignments/<int:assignment_id>/close/', ManualCountingCloseView.as_view(), name='manual-counting-close'),
+    path('manual-counting/personnes/', ManualCountingPersonnesView.as_view(), name='manual-counting-personnes'),
     path(
         'inventory/<int:inventory_id>/warehouses/<int:warehouse_id>/stocks/import/latest/',
         StockImportLatestView.as_view(),
