@@ -44,6 +44,13 @@ class ManualCountingRepository:
         )
         return {r['location_id']: r['n'] for r in rows}
 
+    def existing_detail_keys(self, assignment: Assigment) -> set:
+        """Clés (emplacement, article) déjà saisies pour ce job et ce comptage."""
+        return set(
+            CountingDetail.objects.filter(job=assignment.job, counting=assignment.counting)
+            .values_list('location_id', 'product_id')
+        )
+
     def locations_by_reference(self, references: Iterable[str]) -> Dict[str, Location]:
         refs = {r for r in references if r}
         if not refs:

@@ -79,7 +79,7 @@ class ManualCountingApiTests(GeneralCountingFixture):
         ])
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()['data']['created'], 2)
-        qty = dict(CountingDetail.objects.filter(assignment=self.asg).values_list('product_id', 'quantity_inventoried'))
+        qty = dict(CountingDetail.objects.filter(job=self.job, counting=self.countings[1]).values_list('product_id', 'quantity_inventoried'))
         self.assertEqual(qty, {self.a.id: 7, self.b.id: 5})
         # Marquage manuel : l'emplacement reste EN ATTENTE
         self.assertEqual(JobDetail.objects.get(job=self.job, counting=self.countings[1]).status, 'EN ATTENTE')
@@ -88,7 +88,7 @@ class ManualCountingApiTests(GeneralCountingFixture):
         self._import([[1, 'AAA001001', self.a.Internal_Product_Code, '', 7, '', 'Sync']])
         response = self._import([[1, 'AAA001001', self.a.Internal_Product_Code, '', 9, '', 'Sync']])
         self.assertEqual(response.json()['data']['updated'], 1)
-        details = CountingDetail.objects.filter(assignment=self.asg, product=self.a)
+        details = CountingDetail.objects.filter(job=self.job, counting=self.countings[1], product=self.a)
         self.assertEqual(details.count(), 1)
         self.assertEqual(details.get().quantity_inventoried, 9)
 
@@ -103,7 +103,7 @@ class ManualCountingApiTests(GeneralCountingFixture):
         self.assertEqual(len(errors), 2)
         self.assertIn('Ligne 3', errors[0])  # ZZZ999999 : absent du job
         self.assertIn('Ligne 4', errors[1])  # article inconnu
-        self.assertFalse(CountingDetail.objects.filter(assignment=self.asg).exists())
+        self.assertFalse(CountingDetail.objects.filter(job=self.job, counting=self.countings[1]).exists())
 
     def test_code_barres_partage_refuse(self, _pdf):
         self.a.Barcode = self.b.Barcode = '3600000000001'

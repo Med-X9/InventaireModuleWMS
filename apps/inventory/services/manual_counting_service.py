@@ -229,6 +229,9 @@ class ManualCountingService:
             result['success'] = False
             return result
 
+        existing = self.repository.existing_detail_keys(assignment)
+        updated = sum(1 for d in data if (d['location_id'], d['product_id']) in existing)
+
         with transaction.atomic():
             snapshot = self.repository.job_detail_statuses(assignment)
             batch = CountingDetailService().create_counting_details_batch(data, assignment.job_id)
@@ -241,9 +244,8 @@ class ManualCountingService:
             # Statuts d'emplacement inchangés : le marquage TERMINE reste manuel
             self.repository.restore_job_detail_statuses(assignment, snapshot)
 
-        actions = [r.get('action') for r in batch.get('results', [])]
-        result['created'] = actions.count('created')
-        result['updated'] = actions.count('updated')
+        result['created'] = len(data) - updated
+        result['updated'] = updated
         result['success'] = True
         return result
 
