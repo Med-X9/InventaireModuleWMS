@@ -231,6 +231,48 @@ PUT /mobile/api/user/{user_id}/assignment/{assignment_id}/status/
 
 ---
 
+### **5.2 Ajout d'un emplacement au job**
+```
+POST /mobile/api/job/{job_id}/locations/
+```
+**Description :** Ajoute un emplacement au job pendant le comptage. L'emplacement est cherché dans l'entrepôt du job (sans tenir compte de la casse) :
+- inconnu : il est créé, dans la sous-zone des emplacements du job, puis affecté au job
+- existant et affecté à aucun autre job de l'inventaire : il est affecté au job
+- affecté à un autre job du même inventaire : refus (409)
+
+L'emplacement est ajouté au comptage de l'assignment, et au 1er / 2ème comptage du job s'ils ne sont pas terminés.
+
+**Permissions :** groupe `admin` ou `operateur`, et assignment (TRANSFERT ou ENTAME) affecté à l'utilisateur
+
+**Body :**
+```json
+{
+  "location_reference": "A-01-02",
+  "assignment_id": 12
+}
+```
+**Réponse (201, ou 200 si l'emplacement était déjà dans le comptage) :**
+```json
+{
+  "success": true,
+  "message": "Emplacement A-01-02 créé et ajouté au job JOB-0001",
+  "data": {
+    "web_id": 345,
+    "reference": "JBD-...",
+    "status": "EN ATTENTE",
+    "location_web_id": 678,
+    "location_reference": "A-01-02",
+    "counting_web_id": 9,
+    "job_web_id": 5,
+    "location_created": true,
+    "added": true
+  }
+}
+```
+**Erreurs (`error_type`) :** `VALIDATION_ERROR` (400), `USER_NOT_ASSIGNED` (403), `JOB_NOT_FOUND` / `ASSIGNMENT_NOT_FOUND` (404), `LOCATION_ALREADY_ASSIGNED` (409, avec `job_reference`), `JOB_LOCATION_NOT_ALLOWED` (409)
+
+---
+
 ## 🔢 **6. COMPTAGES (`/mobile/api/counting/`)**
 
 ### **6.1 Gestion des Détails de Comptage**

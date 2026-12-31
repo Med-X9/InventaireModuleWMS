@@ -40,6 +40,7 @@ from .assignment import (
 from .job import (
     JobsWithBothCountingsTerminatedView,
     JobResultsView,
+    JobLocationView,
 )
 
 # Vues de comptage
@@ -82,6 +83,7 @@ __all__ = [
     # Job views
     'JobsWithBothCountingsTerminatedView',
     'JobResultsView',
+    'JobLocationView',
 
     # Counting views
     'CountingDetailView',
