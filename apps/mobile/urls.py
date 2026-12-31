@@ -75,6 +75,12 @@ urlpatterns = [
         views.JobResultsView.as_view(),
         name="mobile_job_results",
     ),
+    # Ajout d'un emplacement au job pendant le comptage
+    path(
+        "job/<int:job_id>/locations/",
+        views.JobLocationView.as_view(),
+        name="mobile_job_add_location",
+    ),
     # Jobs dont le 1er et 2ème comptage sont terminés
     path(
         "inventory/<int:inventory_id>/warehouse/<int:warehouse_id>/jobs/both-countings-terminated/",
