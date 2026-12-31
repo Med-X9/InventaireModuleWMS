@@ -57,11 +57,9 @@ class InventoryType:
     ALL: Final[Tuple[str, ...]] = (TOURNANT, GENERAL, MAGASIN)
     # Types à un seul comptage (créés sans comptages — config ultérieure)
     SINGLE_COUNTING: Final[Tuple[str, ...]] = (TOURNANT, MAGASIN)
-    # Lancement : tous les jobs PRET + contrôle de couverture des emplacements
-    FULL_COVERAGE_LAUNCH: Final[Tuple[str, ...]] = (GENERAL, MAGASIN)
-    # Parmi ceux-ci, types lançables même si des emplacements ne sont affectés à aucun job
-    # (simple message d'information au lieu d'une erreur)
-    UNASSIGNED_LOCATIONS_ALLOWED: Final[Tuple[str, ...]] = (GENERAL,)
+    # Lancement : tous les jobs PRET + au moins un emplacement affecté
+    # (les emplacements non affectés sont signalés en information, sans bloquer)
+    ALL_JOBS_READY_LAUNCH: Final[Tuple[str, ...]] = (GENERAL, MAGASIN)
 
 
 # ---------------------------------------------------------------------------

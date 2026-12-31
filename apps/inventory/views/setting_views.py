@@ -76,8 +76,7 @@ class SettingMultiLaunchView(APIView):
     Body: { "warehouse_ids": [5, 6, 7] }
 
     Règles (par type) via WarehouseLaunchValidationUseCase :
-    - GENERAL : tous jobs PRET + ≥1 emplacement affecté (les non affectés sont signalés)
-    - MAGASIN : tous emplacements affectés + tous jobs PRET
+    - GENERAL / MAGASIN : tous jobs PRET + ≥1 emplacement affecté (les non affectés sont signalés)
     - TOURNANT : ≥1 job PRET + ≥1 emplacement affecté
     """
 
@@ -139,8 +138,7 @@ class SettingLaunchView(APIView):
     Conditions:
     - Inventaire EN PREPARATION ou EN REALISATION
     - Setting EN ATTENTE → LANCEE
-    - GENERAL : tous jobs PRET + ≥1 emplacement affecté (les non affectés sont signalés)
-    - MAGASIN : couverture complète (jobs PRET)
+    - GENERAL / MAGASIN : tous jobs PRET + ≥1 emplacement affecté (les non affectés sont signalés)
     - TOURNANT : au moins un job PRET
     """
     permission_classes = [IsAuthenticated]

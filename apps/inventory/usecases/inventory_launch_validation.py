@@ -36,9 +36,8 @@ class InventoryLaunchValidationUseCase:
         # Vérification de l'image de stock pour tous les comptages
         self._validate_stock_image(inventory, errors, info_messages)
 
-        if inventory_type in InventoryType.FULL_COVERAGE_LAUNCH:
-            # GENERAL : tous les jobs PRET, emplacements non affectés tolérés
-            # MAGASIN : tous les jobs PRET + couverture complète
+        if inventory_type in InventoryType.ALL_JOBS_READY_LAUNCH:
+            # GENERAL / MAGASIN : tous les jobs PRET, emplacements non affectés tolérés
             self._validate_general_inventory(inventory, account_id, errors, info_messages)
         elif inventory_type == InventoryType.TOURNANT:
             # TOURNANT : ≥1 job PRET + ≥1 emplacement
@@ -105,8 +104,7 @@ class InventoryLaunchValidationUseCase:
 
     def _validate_general_inventory(self, inventory, account_id, errors, info_messages):
         # 1. Emplacements du compte affectés à des jobs de l'inventaire :
-        #    au moins un pour GENERAL (le reste est signalé en information), tous pour MAGASIN
-        allow_unassigned = inventory.inventory_type in InventoryType.UNASSIGNED_LOCATIONS_ALLOWED
+        #    au moins un, le reste est signalé en information
         regroupement = RegroupementEmplacement.objects.filter(account_id=account_id).first()
         if not regroupement:
             errors.append("Aucun regroupement d'emplacement pour ce compte.")
@@ -117,18 +115,15 @@ class InventoryLaunchValidationUseCase:
             job_ids = Job.objects.filter(inventory=inventory).values_list('id', flat=True)
             job_location_ids = set(JobDetail.objects.filter(job_id__in=job_ids).values_list('location_id', flat=True))
             missing_locations = location_ids - job_location_ids
-            if allow_unassigned and not job_location_ids:
+            if not job_location_ids:
                 errors.append("Au moins un emplacement doit être affecté à un job pour lancer l'inventaire.")
                 logger.warning("Aucun emplacement affecté à un job pour l'inventaire")
-            elif missing_locations and allow_unassigned:
+            elif missing_locations:
                 info_messages.append(
                     f"{len(missing_locations)} emplacement(s) du compte ne sont affectés à aucun job "
                     f"et ne seront pas comptés."
                 )
                 logger.info(f"Lancement partiel: {len(missing_locations)} emplacements non affectés")
-            elif missing_locations:
-                errors.append("Tous les emplacements du compte ne sont pas affectés à des jobs.")
-                logger.warning(f"Emplacements manquants: {len(missing_locations)} emplacements non affectés")
             else:
                 logger.info("Tous les emplacements sont affectés aux jobs")
 
