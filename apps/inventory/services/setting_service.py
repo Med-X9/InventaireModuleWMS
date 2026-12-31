@@ -115,7 +115,8 @@ class SettingService:
         - L'inventaire doit être en statut 'EN PREPARATION'
         - Aucun autre inventaire ne doit être en statut 'EN REALISATION' pour le même compte
         - Validation de l'image de stock pour le warehouse
-        - Pour GENERAL / MAGASIN: tous les emplacements du warehouse doivent être affectés, tous les jobs du warehouse doivent être PRET
+        - Pour GENERAL: au moins un emplacement affecté (les autres sont signalés dans 'infos'), tous les jobs du warehouse doivent être PRET
+        - Pour MAGASIN: tous les emplacements du warehouse doivent être affectés, tous les jobs du warehouse doivent être PRET
         - Pour TOURNANT: au moins un job du warehouse doit être PRET, au moins un emplacement du warehouse doit être affecté
         - Si au moins un warehouse est lancé, l'inventaire lié passe en 'EN REALISATION'
         
