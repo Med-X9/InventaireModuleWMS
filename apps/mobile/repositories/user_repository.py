@@ -1,4 +1,5 @@
-from apps.inventory.models import Inventory, Job, Setting
+from apps.inventory.constants import InventoryStatus
+from apps.inventory.models import Assigment, Inventory, Job, Setting
 from apps.masterdata.models import Warehouse, Product, Location, Stock
 from apps.users.models import UserApp
 from apps.mobile.exceptions.user_exceptions import (
@@ -90,8 +91,28 @@ class UserRepository:
         except Exception as e:
             raise DatabaseConnectionException(f"Erreur inattendue lors de la récupération des produits: {str(e)}")
     
+    def _get_session_scope(self, user_id):
+        """
+        Magasins et inventaires en cours sur lesquels la session a des jobs.
+
+        Returns:
+            Tuple (warehouse_ids, inventory_ids), vides si la session n'a aucune affectation
+        """
+        scope = set(
+            Assigment.objects.filter(
+                session_id=user_id,
+                job__inventory__status=InventoryStatus.EN_REALISATION,
+                job__inventory__is_deleted=False,
+                job__is_deleted=False,
+            ).values_list('job__warehouse_id', 'job__inventory_id')
+        )
+        return {w for w, _ in scope}, {i for _, i in scope}
+
     def get_locations_by_user_account(self, user_id):
-        """Récupère les locations du même compte qu'un utilisateur"""
+        """
+        Récupère les locations des magasins où la session a des jobs en cours.
+        Sans affectation en cours : toutes les locations du compte.
+        """
         try:
             # Validation de l'ID utilisateur
             if not user_id or not isinstance(user_id, int):
@@ -120,10 +141,16 @@ class UserRepository:
                     awi_links__account=account
                 ).distinct()
                 
+                session_warehouse_ids, _ = self._get_session_scope(user_id)
+                if session_warehouse_ids:
+                    warehouses = warehouses.filter(id__in=session_warehouse_ids)
+                
                 # Puis récupérer les locations via ces warehouses
                 locations = Location.objects.filter(
                     sous_zone__zone__warehouse__in=warehouses,
                     is_active=True
+                ).select_related(
+                    'location_type', 'sous_zone__zone__warehouse'
                 ).order_by('location_reference')
                 
                 # Si aucune location trouvée, retourner une liste vide (pas d'exception)
@@ -144,7 +171,10 @@ class UserRepository:
             raise DatabaseConnectionException(f"Erreur inattendue lors de la récupération des locations: {str(e)}")
     
     def get_stocks_by_user_account(self, user_id):
-        """Récupère les stocks du même compte qu'un utilisateur"""
+        """
+        Récupère les stocks des magasins et inventaires où la session a des jobs en cours.
+        Sans affectation en cours : aucun stock (le stock du compte entier est trop lourd).
+        """
         try:
             # Validation de l'ID utilisateur
             if not user_id or not isinstance(user_id, int):
@@ -168,14 +198,21 @@ class UserRepository:
             
             # Récupérer tous les stocks du même compte via la chaîne: Stock -> Location -> SousZone -> Zone -> Warehouse -> Setting -> Account
             try:
-                # Récupérer d'abord les warehouses associés au compte via les settings
+                # Limiter aux warehouses du compte où la session a des jobs en cours
+                session_warehouse_ids, session_inventory_ids = self._get_session_scope(user_id)
+                if not session_warehouse_ids:
+                    return []
                 warehouses = Warehouse.objects.filter(
-                    awi_links__account=account
+                    awi_links__account=account,
+                    id__in=session_warehouse_ids,
                 ).distinct()
                 
                 # Puis récupérer les stocks via ces warehouses
                 stocks = Stock.objects.filter(
-                    location__sous_zone__zone__warehouse__in=warehouses
+                    location__sous_zone__zone__warehouse__in=warehouses,
+                    inventory_id__in=session_inventory_ids,
+                ).select_related(
+                    'location', 'product', 'unit_of_measure', 'inventory'
                 ).order_by('reference')
                 
                 # Si aucun stock trouvé, retourner une liste vide (pas d'exception)
