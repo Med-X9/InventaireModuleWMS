@@ -76,9 +76,9 @@ class WarehouseLaunchValidationUseCase:
         # Vérification de l'image de stock pour le warehouse spécifique
         self._validate_stock_image_for_warehouse(inventory, warehouse_id, errors, info_messages)
         
-        if inventory_type in InventoryType.FULL_COVERAGE_LAUNCH:
-            # GENERAL + MAGASIN : couverture complète du warehouse
-            self._validate_full_coverage_inventory_for_warehouse(
+        if inventory_type in InventoryType.ALL_JOBS_READY_LAUNCH:
+            # GENERAL / MAGASIN : tous les jobs PRET, emplacements non affectés tolérés
+            self._validate_all_jobs_ready_inventory_for_warehouse(
                 inventory, warehouse_id, account_id, errors, info_messages
             )
         elif inventory_type == InventoryType.TOURNANT:
@@ -191,7 +191,7 @@ class WarehouseLaunchValidationUseCase:
                     f"(warehouse {warehouse_id})"
                 )
     
-    def _validate_full_coverage_inventory_for_warehouse(
+    def _validate_all_jobs_ready_inventory_for_warehouse(
         self,
         inventory: Inventory,
         warehouse_id: int,
@@ -202,12 +202,12 @@ class WarehouseLaunchValidationUseCase:
         """
         Valide le lancement pour inventaires GENERAL et MAGASIN.
 
-        Règles (couverture complète du warehouse) :
-        - Tous les emplacements actifs du regroupement compte/warehouse
-          doivent être dans des JobDetail
+        Règles :
+        - Au moins un emplacement dans un JobDetail ; les emplacements actifs
+          non affectés sont signalés en information, sans bloquer le lancement
         - Tous les jobs du warehouse doivent être au statut PRET
         """
-        # 1. Tous les emplacements du warehouse et du compte doivent être affectés à des jobs
+        # 1. Emplacements du warehouse et du compte affectés à des jobs
         regroupement = RegroupementEmplacement.objects.filter(
             account_id=account_id,
             warehouse_id=warehouse_id
@@ -243,13 +243,21 @@ class WarehouseLaunchValidationUseCase:
             )
             
             missing_locations = location_ids - job_location_ids
-            if missing_locations:
+            if not job_location_ids:
                 errors.append(
-                    f"Tous les emplacements du warehouse ne sont pas affectés à des jobs. "
-                    f"({len(missing_locations)} emplacements manquants)"
+                    "Au moins un emplacement du warehouse doit être affecté à un job "
+                    "pour lancer le warehouse."
                 )
                 logger.warning(
-                    f"Emplacements manquants pour le warehouse {warehouse_id}: "
+                    f"Aucun emplacement affecté à un job pour le warehouse {warehouse_id}"
+                )
+            elif missing_locations:
+                info_messages.append(
+                    f"{len(missing_locations)} emplacement(s) du warehouse ne sont affectés "
+                    f"à aucun job et ne seront pas comptés."
+                )
+                logger.info(
+                    f"Lancement partiel du warehouse {warehouse_id}: "
                     f"{len(missing_locations)} emplacements non affectés"
                 )
             else:
@@ -289,7 +297,7 @@ class WarehouseLaunchValidationUseCase:
         )
 
     # Alias rétrocompatibilité
-    _validate_general_inventory_for_warehouse = _validate_full_coverage_inventory_for_warehouse
+    _validate_general_inventory_for_warehouse = _validate_all_jobs_ready_inventory_for_warehouse
 
     def _validate_tournant_inventory_for_warehouse(
         self,

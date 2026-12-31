@@ -57,8 +57,9 @@ class InventoryType:
     ALL: Final[Tuple[str, ...]] = (TOURNANT, GENERAL, MAGASIN)
     # Types à un seul comptage (créés sans comptages — config ultérieure)
     SINGLE_COUNTING: Final[Tuple[str, ...]] = (TOURNANT, MAGASIN)
-    # Lancement warehouse : couverture complète (tous emplacements + tous jobs PRET)
-    FULL_COVERAGE_LAUNCH: Final[Tuple[str, ...]] = (GENERAL, MAGASIN)
+    # Lancement : tous les jobs PRET + au moins un emplacement affecté
+    # (les emplacements non affectés sont signalés en information, sans bloquer)
+    ALL_JOBS_READY_LAUNCH: Final[Tuple[str, ...]] = (GENERAL, MAGASIN)
 
 
 # ---------------------------------------------------------------------------
