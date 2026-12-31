@@ -1,5 +1,5 @@
 from apps.inventory.constants import InventoryStatus
-from apps.inventory.models import Assigment, Inventory, Job, Setting
+from apps.inventory.models import Assigment, Inventory, Job, JobDetail, Setting
 from apps.masterdata.models import Warehouse, Product, Location, Stock
 from apps.users.models import UserApp
 from apps.mobile.exceptions.user_exceptions import (
@@ -91,22 +91,19 @@ class UserRepository:
         except Exception as e:
             raise DatabaseConnectionException(f"Erreur inattendue lors de la récupération des produits: {str(e)}")
     
-    def _get_session_scope(self, user_id):
+    def _get_session_warehouse_ids(self, user_id):
         """
-        Magasins et inventaires en cours sur lesquels la session a des jobs.
-
-        Returns:
-            Tuple (warehouse_ids, inventory_ids), vides si la session n'a aucune affectation
+        IDs des magasins où la session a des jobs dans un inventaire en cours
+        (vide si la session n'a aucune affectation).
         """
-        scope = set(
+        return set(
             Assigment.objects.filter(
                 session_id=user_id,
                 job__inventory__status=InventoryStatus.EN_REALISATION,
                 job__inventory__is_deleted=False,
                 job__is_deleted=False,
-            ).values_list('job__warehouse_id', 'job__inventory_id')
+            ).values_list('job__warehouse_id', flat=True)
         )
-        return {w for w, _ in scope}, {i for _, i in scope}
 
     def get_locations_by_user_account(self, user_id):
         """
@@ -141,7 +138,7 @@ class UserRepository:
                     awi_links__account=account
                 ).distinct()
                 
-                session_warehouse_ids, _ = self._get_session_scope(user_id)
+                session_warehouse_ids = self._get_session_warehouse_ids(user_id)
                 if session_warehouse_ids:
                     warehouses = warehouses.filter(id__in=session_warehouse_ids)
                 
@@ -172,7 +169,7 @@ class UserRepository:
     
     def get_stocks_by_user_account(self, user_id):
         """
-        Récupère les stocks des magasins et inventaires où la session a des jobs en cours.
+        Récupère les stocks des emplacements des jobs affectés à la session.
         Sans affectation en cours : aucun stock (le stock du compte entier est trop lourd).
         """
         try:
@@ -196,21 +193,18 @@ class UserRepository:
             if account.account_statuts != 'ACTIVE':
                 raise AccountNotFoundException(f"Le compte {account.account_name} n'est pas actif")
             
-            # Récupérer tous les stocks du même compte via la chaîne: Stock -> Location -> SousZone -> Zone -> Warehouse -> Setting -> Account
             try:
-                # Limiter aux warehouses du compte où la session a des jobs en cours
-                session_warehouse_ids, session_inventory_ids = self._get_session_scope(user_id)
-                if not session_warehouse_ids:
-                    return []
-                warehouses = Warehouse.objects.filter(
-                    awi_links__account=account,
-                    id__in=session_warehouse_ids,
-                ).distinct()
-                
-                # Puis récupérer les stocks via ces warehouses
+                # Emplacements des jobs affectés à la session, inventaires en cours
+                location_ids = JobDetail.objects.filter(
+                    job__assigment__session_id=user_id,
+                    job__assigment__is_deleted=False,
+                    job__is_deleted=False,
+                    job__inventory__status=InventoryStatus.EN_REALISATION,
+                    job__inventory__is_deleted=False,
+                )
                 stocks = Stock.objects.filter(
-                    location__sous_zone__zone__warehouse__in=warehouses,
-                    inventory_id__in=session_inventory_ids,
+                    location_id__in=location_ids.values('location_id'),
+                    inventory_id__in=location_ids.values('job__inventory_id'),
                 ).select_related(
                     'location', 'product', 'unit_of_measure', 'inventory'
                 ).order_by('reference')
