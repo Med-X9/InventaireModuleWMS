@@ -61,6 +61,8 @@ from .counting_detail_exceptions import (
 from .job_exceptions import (
     JobException,
     JobFilterValidationException,
+    LocationAlreadyAssignedException,
+    JobLocationNotAllowedException,
     WarehouseNotFoundException,
 )
 
@@ -120,5 +122,7 @@ __all__ = [
     # Job exceptions
     'JobException',
     'JobFilterValidationException',
+    'LocationAlreadyAssignedException',
+    'JobLocationNotAllowedException',
     'WarehouseNotFoundException',
 ] 
