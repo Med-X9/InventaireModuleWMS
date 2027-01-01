@@ -376,17 +376,19 @@ class SortEngine:
                 field_name = self.column_field_mapping.get(col_id, col_id)
                 value = item.get(field_name)
                 
-                # Gérer les valeurs None et les types numériques
+                # Une colonne peut mélanger nombres, textes et valeurs vides (ex. emplacements
+                # « 101101 » et « RECEPTION »). Python ne sait pas comparer un nombre et un
+                # texte : chaque valeur est précédée d'un rang de type.
+                # Rangs : 0 = nombre, 1 = texte ; les vides restent en tête (asc et desc).
                 if value is None:
-                    key_parts.append((float('-inf') if sort_dir == 'asc' else float('inf'),))
+                    key_parts.append((-1 if sort_dir == 'asc' else 2, 0))
                 elif isinstance(value, (int, float)) or (isinstance(value, str) and value.replace('.', '').replace('-', '').isdigit()):
                     try:
-                        num_value = float(value)
-                        key_parts.append((num_value,))
+                        key_parts.append((0, float(value)))
                     except (ValueError, TypeError):
-                        key_parts.append((str(value).lower(),))
+                        key_parts.append((1, str(value).lower()))
                 else:
-                    key_parts.append((str(value).lower(),))
+                    key_parts.append((1, str(value).lower()))
             
             return tuple(key_parts)
         
