@@ -79,6 +79,7 @@ class CountingByArticle(ICountingStrategy):
             is_variant=data.get('is_variant', False),
             stock_situation=data.get('stock_situation', False),
             quantity_show=data.get('quantity_show', False),
+            show_product=data.get('show_product', False),
             n_lot=data.get('n_lot', False),
             n_serie=data.get('n_serie', False),
             dlc=data.get('dlc', False),
